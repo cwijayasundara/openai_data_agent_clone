@@ -1,0 +1,69 @@
+# OpenAI Data Agent Configuration
+
+# LLM Settings
+llm:
+  model: "gpt-5-mini"
+  embedding_model: "text-embedding-3-small"
+  temperature: 0.1
+  max_tokens: 4096
+
+# Database Settings
+database:
+  type: "duckdb"
+  path: "./data/sample_warehouse/financial.duckdb"
+  query_timeout_seconds: 30
+  max_rows: 10000
+
+# Vector Store Settings
+vector_store:
+  type: "chromadb"
+  persist_directory: "./data/chroma"
+  collection_name: "data_agent_context"
+  embedding_dimension: 1536
+
+# Memory Settings
+memory:
+  global_memory_path: "./data/memory/global.json"
+  personal_memory_path: "./data/memory/personal"
+  max_memories_per_query: 5
+
+# Session Settings
+session:
+  db_path: "./data/sessions.db"
+  max_history_length: 50
+
+# Agent Settings
+agent:
+  max_iterations: 10
+  enable_self_correction: true
+  enable_handoffs: true
+  verbose: true
+
+# API Settings
+api:
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins:
+    - "http://localhost:8501"
+    - "http://localhost:3000"
+
+# Context Layers
+context:
+  enable_schema_layer: true
+  enable_annotations: true
+  enable_code_enrichment: false
+  enable_knowledge_base: true
+  enable_memory: true
+  enable_runtime: true
+
+# Evaluation Settings
+evaluation:
+  test_data_path: "./data/evals"
+  output_path: "./data/eval_results"
+  llm_grading_enabled: true
+
+# Logging
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "./logs/data_agent.log"

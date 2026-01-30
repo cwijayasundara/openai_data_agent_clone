@@ -1,0 +1,290 @@
+# Financial Queries Evaluation Suite
+# Test cases for the data agent
+
+cases:
+  # Basic Queries
+  - id: basic_001
+    question: "How many customers do we have?"
+    expected_sql: "SELECT COUNT(*) as customer_count FROM customers"
+    expected_answer: "There are 10 customers in the database."
+    category: basic
+    difficulty: easy
+    tags: [count, customers]
+
+  - id: basic_002
+    question: "What are the different account types?"
+    expected_sql: "SELECT DISTINCT account_type FROM accounts"
+    expected_answer: "The account types are: asset, liability, equity, revenue, and expense."
+    category: basic
+    difficulty: easy
+    tags: [distinct, accounts]
+
+  - id: basic_003
+    question: "List all cost centers"
+    expected_sql: "SELECT code, name FROM cost_centers ORDER BY code"
+    expected_answer: "The cost centers are CORP (Corporate), ENG (Engineering), FIN (Finance), HR (Human Resources), IT (Information Technology), MKTG (Marketing), OPS (Operations), and SALES (Sales Department)."
+    category: basic
+    difficulty: easy
+    tags: [list, cost_centers]
+
+  # Revenue Analysis
+  - id: revenue_001
+    question: "What is our total revenue for 2024?"
+    expected_sql: |
+      SELECT SUM(credit_amount) as total_revenue
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE a.account_type = 'revenue'
+      AND YEAR(t.transaction_date) = 2024
+    category: revenue
+    difficulty: medium
+    tags: [aggregation, revenue, accounts]
+
+  - id: revenue_002
+    question: "Show me monthly revenue trends for 2024"
+    expected_sql: |
+      SELECT
+        MONTH(t.transaction_date) as month,
+        SUM(t.credit_amount) as revenue
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE a.account_type = 'revenue'
+      AND YEAR(t.transaction_date) = 2024
+      GROUP BY MONTH(t.transaction_date)
+      ORDER BY month
+    category: revenue
+    difficulty: medium
+    tags: [time_series, revenue, grouping]
+
+  - id: revenue_003
+    question: "What is the revenue breakdown by account?"
+    expected_sql: |
+      SELECT
+        a.name as account_name,
+        SUM(t.credit_amount) as total_revenue
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE a.account_type = 'revenue'
+      GROUP BY a.id, a.name
+      ORDER BY total_revenue DESC
+    category: revenue
+    difficulty: medium
+    tags: [breakdown, revenue, grouping]
+
+  # Expense Analysis
+  - id: expense_001
+    question: "What are our total expenses by cost center?"
+    expected_sql: |
+      SELECT
+        cc.name as cost_center,
+        SUM(t.debit_amount) as total_expenses
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      JOIN cost_centers cc ON t.cost_center_id = cc.id
+      WHERE a.account_type = 'expense'
+      GROUP BY cc.id, cc.name
+      ORDER BY total_expenses DESC
+    category: expenses
+    difficulty: medium
+    tags: [aggregation, expenses, cost_centers]
+
+  - id: expense_002
+    question: "What are the top 5 expense categories?"
+    expected_sql: |
+      SELECT
+        a.name as expense_category,
+        SUM(t.debit_amount) as total_amount
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE a.account_type = 'expense'
+      GROUP BY a.id, a.name
+      ORDER BY total_amount DESC
+      LIMIT 5
+    category: expenses
+    difficulty: medium
+    tags: [top_n, expenses]
+
+  # Accounts Receivable
+  - id: ar_001
+    question: "What is our total accounts receivable?"
+    expected_sql: |
+      SELECT SUM(total_amount - amount_paid) as outstanding_ar
+      FROM invoices
+      WHERE status NOT IN ('paid', 'cancelled')
+    category: ar
+    difficulty: medium
+    tags: [ar, invoices]
+
+  - id: ar_002
+    question: "Which customers have overdue invoices?"
+    expected_sql: |
+      SELECT
+        c.name as customer_name,
+        COUNT(*) as overdue_invoices,
+        SUM(i.total_amount - i.amount_paid) as overdue_amount
+      FROM invoices i
+      JOIN customers c ON i.customer_id = c.id
+      WHERE i.due_date < CURRENT_DATE
+      AND i.status NOT IN ('paid', 'cancelled')
+      GROUP BY c.id, c.name
+      ORDER BY overdue_amount DESC
+    category: ar
+    difficulty: hard
+    tags: [ar, overdue, customers]
+
+  - id: ar_003
+    question: "Show me an AR aging report"
+    expected_sql: |
+      SELECT
+        c.name as customer,
+        SUM(CASE WHEN CURRENT_DATE - i.due_date BETWEEN 0 AND 30 THEN i.total_amount - i.amount_paid ELSE 0 END) as "0-30_days",
+        SUM(CASE WHEN CURRENT_DATE - i.due_date BETWEEN 31 AND 60 THEN i.total_amount - i.amount_paid ELSE 0 END) as "31-60_days",
+        SUM(CASE WHEN CURRENT_DATE - i.due_date BETWEEN 61 AND 90 THEN i.total_amount - i.amount_paid ELSE 0 END) as "61-90_days",
+        SUM(CASE WHEN CURRENT_DATE - i.due_date > 90 THEN i.total_amount - i.amount_paid ELSE 0 END) as "over_90_days"
+      FROM invoices i
+      JOIN customers c ON i.customer_id = c.id
+      WHERE i.status NOT IN ('paid', 'cancelled')
+      GROUP BY c.id, c.name
+    category: ar
+    difficulty: hard
+    tags: [ar, aging, complex]
+
+  # Budget Analysis
+  - id: budget_001
+    question: "How are we tracking against budget for the Sales department?"
+    expected_sql: |
+      SELECT
+        a.name as account,
+        SUM(b.budget_amount) as budget,
+        SUM(t.debit_amount) as actual,
+        SUM(t.debit_amount) - SUM(b.budget_amount) as variance
+      FROM budgets b
+      JOIN accounts a ON b.account_id = a.id
+      JOIN cost_centers cc ON b.cost_center_id = cc.id
+      LEFT JOIN transactions t ON t.account_id = b.account_id
+        AND t.cost_center_id = b.cost_center_id
+        AND MONTH(t.transaction_date) = b.fiscal_period
+      WHERE cc.code = 'SALES'
+      AND b.fiscal_year = 2024
+      GROUP BY a.id, a.name
+    category: budget
+    difficulty: hard
+    tags: [budget, variance, joins]
+
+  - id: budget_002
+    question: "Which cost centers are over budget?"
+    expected_sql: |
+      SELECT
+        cc.name as cost_center,
+        SUM(b.budget_amount) as total_budget,
+        SUM(t.debit_amount) as total_actual,
+        SUM(t.debit_amount) - SUM(b.budget_amount) as variance,
+        ROUND(100.0 * SUM(t.debit_amount) / SUM(b.budget_amount), 1) as pct_of_budget
+      FROM budgets b
+      JOIN cost_centers cc ON b.cost_center_id = cc.id
+      JOIN accounts a ON b.account_id = a.id
+      LEFT JOIN transactions t ON t.account_id = b.account_id
+        AND t.cost_center_id = b.cost_center_id
+      WHERE a.account_type = 'expense'
+      AND b.fiscal_year = 2024
+      GROUP BY cc.id, cc.name
+      HAVING SUM(t.debit_amount) > SUM(b.budget_amount)
+      ORDER BY variance DESC
+    category: budget
+    difficulty: hard
+    tags: [budget, variance, having]
+
+  # Profitability
+  - id: profit_001
+    question: "What is our net income for 2024?"
+    expected_sql: |
+      SELECT
+        (SELECT SUM(credit_amount) FROM transactions t
+         JOIN accounts a ON t.account_id = a.id
+         WHERE a.account_type = 'revenue'
+         AND YEAR(t.transaction_date) = 2024) -
+        (SELECT SUM(debit_amount) FROM transactions t
+         JOIN accounts a ON t.account_id = a.id
+         WHERE a.account_type = 'expense'
+         AND YEAR(t.transaction_date) = 2024) as net_income
+    expected_answer: "Net income is calculated as total revenue minus total expenses."
+    category: profitability
+    difficulty: hard
+    tags: [profit, subquery]
+
+  - id: profit_002
+    question: "What is our gross margin by month?"
+    expected_sql: |
+      SELECT
+        MONTH(t.transaction_date) as month,
+        SUM(CASE WHEN a.account_type = 'revenue' THEN t.credit_amount ELSE 0 END) as revenue,
+        SUM(CASE WHEN a.account_number LIKE '5%' THEN t.debit_amount ELSE 0 END) as cogs,
+        SUM(CASE WHEN a.account_type = 'revenue' THEN t.credit_amount ELSE 0 END) -
+        SUM(CASE WHEN a.account_number LIKE '5%' THEN t.debit_amount ELSE 0 END) as gross_profit
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE YEAR(t.transaction_date) = 2024
+      GROUP BY MONTH(t.transaction_date)
+      ORDER BY month
+    category: profitability
+    difficulty: hard
+    tags: [profit, margin, case_when]
+
+  # Customer Analysis
+  - id: customer_001
+    question: "Who are our top 5 customers by revenue?"
+    expected_sql: |
+      SELECT
+        c.name as customer,
+        SUM(i.total_amount) as total_revenue
+      FROM invoices i
+      JOIN customers c ON i.customer_id = c.id
+      WHERE i.status != 'cancelled'
+      GROUP BY c.id, c.name
+      ORDER BY total_revenue DESC
+      LIMIT 5
+    category: customers
+    difficulty: medium
+    tags: [top_n, customers, revenue]
+
+  - id: customer_002
+    question: "What is the average payment time by customer?"
+    expected_sql: |
+      SELECT
+        c.name as customer,
+        AVG(p.payment_date - i.invoice_date) as avg_days_to_pay
+      FROM payments p
+      JOIN payment_applications pa ON p.id = pa.payment_id
+      JOIN invoices i ON pa.invoice_id = i.id
+      JOIN customers c ON p.customer_id = c.id
+      GROUP BY c.id, c.name
+      ORDER BY avg_days_to_pay
+    category: customers
+    difficulty: hard
+    tags: [customers, payments, date_math]
+
+  # Complex Queries
+  - id: complex_001
+    question: "Show me a summary P&L statement"
+    expected_sql: |
+      SELECT
+        CASE
+          WHEN a.account_type = 'revenue' THEN '1. Revenue'
+          WHEN a.account_number LIKE '5%' THEN '2. Cost of Goods Sold'
+          WHEN a.account_type = 'expense' THEN '3. Operating Expenses'
+        END as category,
+        SUM(CASE WHEN a.account_type = 'revenue' THEN t.credit_amount
+                 ELSE t.debit_amount END) as amount
+      FROM transactions t
+      JOIN accounts a ON t.account_id = a.id
+      WHERE a.account_type IN ('revenue', 'expense')
+      AND YEAR(t.transaction_date) = 2024
+      GROUP BY CASE
+        WHEN a.account_type = 'revenue' THEN '1. Revenue'
+        WHEN a.account_number LIKE '5%' THEN '2. Cost of Goods Sold'
+        WHEN a.account_type = 'expense' THEN '3. Operating Expenses'
+      END
+      ORDER BY category
+    category: financial_statements
+    difficulty: hard
+    tags: [pnl, case_when, grouping]

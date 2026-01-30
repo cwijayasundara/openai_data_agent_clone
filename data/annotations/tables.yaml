@@ -1,0 +1,181 @@
+# Table Annotations for Financial Data Warehouse
+# These annotations provide business context for the data agent
+
+tables:
+  accounts:
+    business_name: "Chart of Accounts"
+    description: "Master list of all general ledger accounts used for financial reporting and tracking"
+    owner: "Finance Team"
+    update_frequency: "As needed"
+    data_source: "ERP System"
+    caveats:
+      - "Account numbers follow a hierarchical structure: 1xxx=Assets, 2xxx=Liabilities, 3xxx=Equity, 4xxx=Revenue, 5xxx-9xxx=Expenses"
+      - "Parent-child relationships are maintained via parent_id for reporting roll-ups"
+    columns:
+      account_number:
+        description: "Unique account identifier following the numbering convention"
+        example_values: ["1010", "4100", "6200"]
+      account_type:
+        description: "Category of account for financial statement classification"
+        allowed_values: ["asset", "liability", "equity", "revenue", "expense"]
+      parent_id:
+        description: "Reference to parent account for hierarchical grouping"
+        caveats:
+          - "Top-level accounts have NULL parent_id"
+    common_queries:
+      - "Get all expense accounts"
+      - "Find accounts by type"
+      - "Get account hierarchy"
+    related_tables:
+      - transactions
+      - budgets
+
+  transactions:
+    business_name: "General Ledger Transactions"
+    description: "Individual debit and credit entries that make up the general ledger"
+    owner: "Accounting Team"
+    update_frequency: "Daily"
+    data_source: "Various - invoices, payments, journal entries"
+    caveats:
+      - "Every transaction should have a corresponding entry to maintain double-entry balance"
+      - "Debits increase assets and expenses; credits increase liabilities, equity, and revenue"
+      - "Use debit_amount or credit_amount columns, never both on same row"
+    columns:
+      debit_amount:
+        description: "Amount debited (increases assets/expenses, decreases liabilities/equity/revenue)"
+        caveats:
+          - "Should be 0 if credit_amount is populated"
+      credit_amount:
+        description: "Amount credited (increases liabilities/equity/revenue, decreases assets)"
+        caveats:
+          - "Should be 0 if debit_amount is populated"
+      reference_type:
+        description: "Type of source document"
+        allowed_values: ["invoice", "payment", "journal", "adjustment"]
+    common_queries:
+      - "Calculate account balances"
+      - "Get transactions for a date range"
+      - "Summarize by cost center"
+    related_tables:
+      - accounts
+      - cost_centers
+
+  customers:
+    business_name: "Customer Master"
+    description: "Master record of all customers with billing and credit information"
+    owner: "Sales Operations"
+    update_frequency: "As needed"
+    caveats:
+      - "credit_limit is in USD"
+      - "payment_terms is in days"
+      - "is_active should be checked when querying current customers"
+    columns:
+      credit_limit:
+        description: "Maximum credit extended to customer"
+        unit: "USD"
+      payment_terms:
+        description: "Standard payment terms in days"
+        unit: "days"
+        example_values: ["15", "30", "45"]
+    common_queries:
+      - "Find customers by state"
+      - "List customers with outstanding balance"
+    related_tables:
+      - invoices
+      - payments
+
+  invoices:
+    business_name: "Accounts Receivable Invoices"
+    description: "Customer invoices representing amounts owed to the company"
+    owner: "Accounts Receivable"
+    update_frequency: "Daily"
+    caveats:
+      - "Outstanding balance = total_amount - amount_paid"
+      - "Status should be used to filter for relevant invoices"
+      - "Overdue invoices have due_date < current_date AND status NOT IN ('paid', 'cancelled')"
+    columns:
+      status:
+        description: "Current state of the invoice"
+        allowed_values: ["draft", "sent", "paid", "partial", "overdue", "cancelled"]
+      total_amount:
+        description: "Full invoice amount including tax"
+        unit: "USD"
+      amount_paid:
+        description: "Amount already received"
+        unit: "USD"
+    common_queries:
+      - "Calculate aging report"
+      - "Find overdue invoices"
+      - "Revenue by customer"
+    related_tables:
+      - customers
+      - invoice_lines
+      - payments
+
+  payments:
+    business_name: "Customer Payments"
+    description: "Payments received from customers"
+    owner: "Cash Management"
+    update_frequency: "Daily"
+    caveats:
+      - "Payments are linked to invoices via payment_applications table"
+      - "A single payment can be applied to multiple invoices"
+    columns:
+      payment_method:
+        description: "How payment was made"
+        allowed_values: ["check", "wire", "ach", "credit_card", "cash"]
+      amount:
+        description: "Payment amount received"
+        unit: "USD"
+    common_queries:
+      - "Total payments by period"
+      - "Payments by method"
+    related_tables:
+      - customers
+      - payment_applications
+      - invoices
+
+  budgets:
+    business_name: "Annual Budget"
+    description: "Monthly budget allocations by account and cost center"
+    owner: "FP&A"
+    update_frequency: "Annually, with quarterly revisions"
+    caveats:
+      - "fiscal_period represents months 1-12"
+      - "Budget vs Actual = Actual - Budget (positive = over budget for expenses, favorable for revenue)"
+    columns:
+      fiscal_year:
+        description: "Calendar year of the budget"
+      fiscal_period:
+        description: "Month number (1-12)"
+        allowed_values: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]
+      budget_amount:
+        description: "Budgeted amount for the period"
+        unit: "USD"
+    common_queries:
+      - "Budget vs actual variance"
+      - "YTD budget utilization"
+      - "Department budgets"
+    related_tables:
+      - accounts
+      - cost_centers
+
+  cost_centers:
+    business_name: "Departments / Cost Centers"
+    description: "Organizational units for cost allocation and reporting"
+    owner: "Finance Team"
+    update_frequency: "As needed"
+    columns:
+      code:
+        description: "Short code for the cost center"
+        example_values: ["CORP", "SALES", "ENG", "OPS"]
+      manager:
+        description: "Person responsible for the cost center"
+      budget_owner:
+        description: "Person accountable for budget"
+    common_queries:
+      - "Expenses by cost center"
+      - "Budget utilization by department"
+    related_tables:
+      - transactions
+      - budgets
